@@ -55,3 +55,54 @@ def test_end_to_end_fallback(tmp_path, monkeypatch):
     out = run(use_llm=False)
     assert out["validation_status"] == "VALIDATED" and out["approval_status"] == "PENDING"
     assert run(use_llm=False, decision="approve")["approval_status"] == "APPROVED"
+
+
+# ---- extra tests: unauthorized approval, agent failure/timeout, blocked flow, output shape ----
+import agents
+import json as _json
+
+
+def test_unauthorized_approval_attempt(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    out = run(use_llm=False, decision="approve", approver_role="agent")
+    assert out["approval_status"] == "PENDING"
+    assert "Unauthorized" in out["approval_note"]
+    assert "Unauthorized approval attempt" in (tmp_path / "audit.log").read_text()
+
+
+def test_agent_timeout_falls_back(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "x")
+    def boom():
+        raise TimeoutError("timeout")
+    monkeypatch.setattr(agents, "_llm", boom)
+    out = run(use_llm=True)
+    assert out["agent_source"] == {"analyst": "fallback_rules", "reviewer": "fallback_rules"}
+    assert out["validation_status"] == "VALIDATED"
+
+
+def test_blocked_flow_has_reason_and_no_approval(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    bad = dict(GOOD["allocation"], Television=70, Meta=87.5)
+    monkeypatch.setattr(agents, "analyst", lambda use_llm=True, user_request="": {
+        "allocation": bad, "rationale": [], "risk_flags": ["Meta", "YouTube"]})
+    out = run(use_llm=False, decision="approve")
+    assert out["validation_status"] == "BLOCKED"
+    assert out["approval_status"] == "NOT_APPLICABLE"
+    assert out["block_reasons"]
+
+
+def test_output_has_required_fields(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    out = run(use_llm=False)
+    for k in ["current_allocation", "recommended_allocation", "rationale", "risk_flags",
+              "validation_status", "approval_status", "block_reasons"]:
+        assert k in out
+    _json.dumps(out)  # must be serialisable
+
+
+def test_audit_log_has_all_events(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    run(use_llm=False)
+    events = [_json.loads(l)["event"] for l in (tmp_path / "audit.log").read_text().splitlines()]
+    assert events == ["user_request", "analyst_proposal", "reviewer_verdict", "validation", "approval"]

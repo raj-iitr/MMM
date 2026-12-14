@@ -35,29 +35,27 @@
       "YouTube"
     ],
     "reviewer_concerns": [
-      "Meta increase relies on a very wide credible interval (0.8-6.8); lower bound is below break-even.",
-      "Marginal ROAS has no uncertainty interval; the gain from large moves may be overstated."
+      "Evidence too weak for these moves."
     ]
   },
   "review": {
-    "verdict": "approve_with_concerns",
+    "verdict": "reject",
     "concerns": [
-      "Meta increase relies on a very wide credible interval (0.8-6.8); lower bound is below break-even.",
-      "Marginal ROAS has no uncertainty interval; the gain from large moves may be overstated."
+      "Evidence too weak for these moves."
     ],
-    "unsupported_assumptions": [
-      "Marginal ROAS stays constant across a 25% spend change.",
-      "No channel interactions or seasonality."
-    ],
-    "source": "fallback_rules",
-    "fallback_reason": "LLM disabled"
+    "unsupported_assumptions": [],
+    "source": "injected"
   },
-  "validation_status": "VALIDATED",
-  "approval_status": "PENDING",
-  "block_reasons": [],
+  "validation_status": "BLOCKED",
+  "user_request": "Reallocate my budget to improve marketing effectiveness without increasing total expenditure.",
+  "approval_status": "NOT_APPLICABLE",
+  "approval_note": "",
+  "block_reasons": [
+    "Reviewer rejected the proposal: Evidence too weak for these moves."
+  ],
   "agent_source": {
     "analyst": "fallback_rules",
-    "reviewer": "fallback_rules"
+    "reviewer": "injected"
   },
   "limitations": [
     "Marginal ROAS is a local estimate; moves of up to 25% go beyond where it is reliable.",

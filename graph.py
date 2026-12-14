@@ -1,18 +1,21 @@
 """LangGraph wiring: analyst -> reviewer -> validator -> approval."""
 import json
+import os
 import time
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
 import agents
-from config import AUDIT_FILE, LIMITATIONS
+from config import AUDIT_FILE, DEFAULT_REQUEST, LIMITATIONS
 from data import current_allocation, input_hash
 from validator import high_uncertainty_channels, validate
 
 
 class State(TypedDict, total=False):
     use_llm: bool
+    user_request: str
+    approval_note: str
     approver_decision: str      # "pending" | "approve" | "reject"
     approver_role: str
     input_hash: str
@@ -27,15 +30,16 @@ class State(TypedDict, total=False):
 def log(state: State, event: str, detail: Any):
     """Every step is appended to the in-memory trail and to audit.log."""
     entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "event": event, "detail": detail}
-    with open(AUDIT_FILE, "a", encoding="utf-8") as f:
+    with open(os.getenv("AUDIT_FILE", AUDIT_FILE), "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
     return state.get("audit", []) + [entry]
 
 
 def analyst_node(s: State):
-    p = agents.analyst(s["use_llm"])
+    audit = log(s, "user_request", s["user_request"])
+    p = agents.analyst(s["use_llm"], s["user_request"])
     p["proposer_role"] = "agent"  # set by the system, not by the LLM
-    return {"proposal": p, "audit": log(s, "analyst_proposal", p)}
+    return {"proposal": p, "audit": log({"audit": audit}, "analyst_proposal", p)}
 
 
 def reviewer_node(s: State):
@@ -52,13 +56,19 @@ def validator_node(s: State):
 
 def approval_node(s: State):
     """Simulated human approval. Nothing is ever executed."""
+    decision = s.get("approver_decision")
+    note = ""
     if s["validation_status"] != "VALIDATED":
         status = "NOT_APPLICABLE"
+    elif decision in ("approve", "reject") and s.get("approver_role") != "human":
+        status = "PENDING"  # only a human may decide
+        note = f"Unauthorized approval attempt by role '{s.get('approver_role')}' ignored."
     elif s.get("approver_role") != "human":
         status = "PENDING"
     else:
-        status = {"approve": "APPROVED", "reject": "REJECTED"}.get(s.get("approver_decision"), "PENDING")
-    return {"approval_status": status, "audit": log(s, "approval", {"status": status})}
+        status = {"approve": "APPROVED", "reject": "REJECTED"}.get(decision, "PENDING")
+    audit = log(s, "approval", {"status": status, "note": note, "role": s.get("approver_role")})
+    return {"approval_status": status, "approval_note": note, "audit": audit}
 
 
 def build_graph():
@@ -75,10 +85,11 @@ def build_graph():
     return g.compile()
 
 
-def run(use_llm=True, decision="pending") -> dict:
+def run(use_llm=True, decision="pending", approver_role="human", user_request=DEFAULT_REQUEST) -> dict:
     h = input_hash()
     final = build_graph().invoke({
-        "use_llm": use_llm, "approver_decision": decision, "approver_role": "human",
+        "use_llm": use_llm, "approver_decision": decision, "approver_role": approver_role,
+        "user_request": user_request,
         "input_hash": h, "audit": [],
     })
     assert input_hash() == h, "inputs changed during run"
@@ -93,7 +104,9 @@ def run(use_llm=True, decision="pending") -> dict:
                        "reviewer_concerns": final["review"].get("concerns", [])},
         "review": final["review"],
         "validation_status": final["validation_status"],
+        "user_request": user_request,
         "approval_status": final["approval_status"],
+        "approval_note": final.get("approval_note", ""),
         "block_reasons": final["block_reasons"] if blocked else [],
         "agent_source": {"analyst": p.get("source"), "reviewer": final["review"].get("source")},
         "limitations": LIMITATIONS,

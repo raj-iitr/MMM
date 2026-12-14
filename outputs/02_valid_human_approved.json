@@ -1,0 +1,71 @@
+{
+  "current_allocation": {
+    "Television": 100,
+    "YouTube": 60,
+    "Meta": 50,
+    "Search": 40,
+    "Programmatic": 50
+  },
+  "recommended_allocation": {
+    "Television": 100,
+    "YouTube": 75.0,
+    "Meta": 57.5,
+    "Search": 30.0,
+    "Programmatic": 37.5
+  },
+  "rationale": [
+    "Programmatic has marginal ROAS 0.9 (<1): cut by the maximum 25%.",
+    "Search has high average ROAS (5.1) but low marginal ROAS (1.2): it looks saturated, so cut by 25%.",
+    "YouTube (mROAS 2.6, moderate uncertainty) gets the largest increase, capped at +25%.",
+    "Meta has the highest mROAS (2.9) but a very wide interval (0.8-6.8): only a smaller increase.",
+    "Television unchanged (floor 80 respected, narrow interval)."
+  ],
+  "risk_flags": {
+    "high_uncertainty_channels": {
+      "YouTube": [
+        "relative CI width 69% > 50%"
+      ],
+      "Meta": [
+        "relative CI width 158% > 50%",
+        "CI lower bound 0.8 < break-even 1.0"
+      ]
+    },
+    "agent_flagged": [
+      "Meta",
+      "YouTube"
+    ],
+    "reviewer_concerns": [
+      "Meta increase relies on a very wide credible interval (0.8-6.8); lower bound is below break-even.",
+      "Marginal ROAS has no uncertainty interval; the gain from large moves may be overstated."
+    ]
+  },
+  "review": {
+    "verdict": "approve_with_concerns",
+    "concerns": [
+      "Meta increase relies on a very wide credible interval (0.8-6.8); lower bound is below break-even.",
+      "Marginal ROAS has no uncertainty interval; the gain from large moves may be overstated."
+    ],
+    "unsupported_assumptions": [
+      "Marginal ROAS stays constant across a 25% spend change.",
+      "No channel interactions or seasonality."
+    ],
+    "source": "fallback_rules",
+    "fallback_reason": "LLM disabled"
+  },
+  "validation_status": "VALIDATED",
+  "user_request": "Reallocate my budget to improve marketing effectiveness without increasing total expenditure.",
+  "approval_status": "APPROVED",
+  "approval_note": "",
+  "block_reasons": [],
+  "agent_source": {
+    "analyst": "fallback_rules",
+    "reviewer": "fallback_rules"
+  },
+  "limitations": [
+    "Marginal ROAS is a local estimate; moves of up to 25% go beyond where it is reliable.",
+    "No credible interval is given for marginal ROAS; the ROAS interval is used as a proxy.",
+    "No response curves, channel interactions, seasonality or time period were supplied.",
+    "ROAS definition (revenue vs profit) is not stated.",
+    "This is a directional recommendation, not a forecast. No uplift figure is claimed."
+  ]
+}

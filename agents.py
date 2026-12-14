@@ -26,7 +26,7 @@ def _table():
     return json.dumps([c.__dict__ for c in CHANNELS])
 
 
-def analyst(use_llm=True) -> dict:
+def analyst(use_llm=True, user_request="") -> dict:
     """Propose a new allocation. Returns dict; 'source' tells us LLM or fallback."""
     flags = high_uncertainty_channels()
     if use_llm:
@@ -37,7 +37,7 @@ def analyst(use_llm=True) -> dict:
                 "Rules: total must stay 300 INR lakh; Television >= 80; each channel changes by at most 25%. "
                 "Use marginal ROAS, not average ROAS. Flag channels with wide credible intervals. "
                 "Do not claim any revenue uplift numbers.",
-                f"Data (spend in INR lakh): {_table()}")
+                f"User request: {user_request}\nData (spend in INR lakh): {_table()}")
             out["source"] = "llm"
             return out
         except Exception as e:  # network, key, parse errors

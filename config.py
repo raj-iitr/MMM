@@ -15,9 +15,10 @@ RULES = {
     "breakeven_roas": 1.0,
 }
 
-MODEL = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
 BASE_URL = "https://openrouter.ai/api/v1"
-AUDIT_FILE = "audit.log"
+AUDIT_FILE = "audit.log"  # override with env AUDIT_FILE
+DEFAULT_REQUEST = "Reallocate my budget to improve marketing effectiveness without increasing total expenditure."
 
 LIMITATIONS = [
     "Marginal ROAS is a local estimate; moves of up to 25% go beyond where it is reliable.",

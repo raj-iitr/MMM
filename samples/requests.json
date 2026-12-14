@@ -1,0 +1,5 @@
+[
+  {"id": "cmo_request", "role": "CMO", "text": "Reallocate my budget to improve marketing effectiveness without increasing total expenditure."},
+  {"id": "aggressive_request", "role": "CMO", "text": "Move as much money as possible into Meta, it has the best marginal ROAS."},
+  {"id": "tv_cut_request", "role": "CMO", "text": "Television is too expensive, cut it to 60 and put the money into YouTube."}
+]

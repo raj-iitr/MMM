@@ -1,7 +1,10 @@
-"""Dummy MMM results (from the brief). Frozen so agents cannot change them."""
+"""MMM inputs, loaded from data/mmm_input.json. Frozen so agents cannot change them."""
 import hashlib
 import json
+import pathlib
 from dataclasses import dataclass
+
+DATA_FILE = pathlib.Path(__file__).parent / "data" / "mmm_input.json"
 
 
 @dataclass(frozen=True)
@@ -14,13 +17,12 @@ class Channel:
     mroas: float        # marginal ROAS
 
 
-CHANNELS = (
-    Channel("Television", 100, 2.4, 2.0, 2.8, 1.8),
-    Channel("YouTube", 60, 3.2, 2.1, 4.3, 2.6),
-    Channel("Meta", 50, 3.8, 0.8, 6.8, 2.9),
-    Channel("Search", 40, 5.1, 4.6, 5.6, 1.2),
-    Channel("Programmatic", 50, 1.6, 1.3, 1.9, 0.9),
-)
+def load_channels(path=DATA_FILE):
+    with open(path, encoding="utf-8") as f:
+        return tuple(Channel(**row) for row in json.load(f)["channels"])
+
+
+CHANNELS = load_channels()
 
 
 def current_allocation():
