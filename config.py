@@ -13,7 +13,19 @@ RULES = {
     # Uncertainty criterion: relative CI width above this, or CI lower bound below 1.0 (break-even)
     "max_rel_ci_width": 0.5,
     "breakeven_roas": 1.0,
+    # New policies: add here only. Validator, optimizer and LLM prompt all read these.
+    "max_spend": {},                 # e.g. {"Meta": 60}
+    "frozen_channels": [],           # e.g. ["Television"]
+    "accepted_review_sources": ("llm", "deterministic"),
+    # Data-driven optimizer: score = mROAS * (1 - penalty * min(1, relative CI width))
+    "uncertainty_penalty": 0.5,
+    "min_score_gap": 0.3,            # only move money if receiver beats donor by this much
 }
+
+# Authorization. Roles are looked up here (server side), never taken from the caller.
+USERS = {"alice": "budget_approver", "bob": "viewer", "carol": "marketing_lead", "agent": "agent"}
+PERMISSIONS = {"approve": ["budget_approver"], "reject": ["budget_approver", "marketing_lead"]}
+PROPOSER_ID = "agent"
 
 MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
 BASE_URL = "https://openrouter.ai/api/v1"

@@ -7,18 +7,18 @@
     "Programmatic": 50
   },
   "recommended_allocation": {
-    "Television": 100,
+    "Television": 107.5,
     "YouTube": 75.0,
-    "Meta": 57.5,
+    "Meta": 50.0,
     "Search": 30.0,
     "Programmatic": 37.5
   },
   "rationale": [
-    "Programmatic has marginal ROAS 0.9 (<1): cut by the maximum 25%.",
-    "Search has high average ROAS (5.1) but low marginal ROAS (1.2): it looks saturated, so cut by 25%.",
-    "YouTube (mROAS 2.6, moderate uncertainty) gets the largest increase, capped at +25%.",
-    "Meta has the highest mROAS (2.9) but a very wide interval (0.8-6.8): only a smaller increase.",
-    "Television unchanged (floor 80 respected, narrow interval)."
+    "Score = marginal ROAS x (1 - 0.5 x min(1, relative CI width)). YouTube 1.71, Television 1.50, Meta 1.45, Search 1.08, Programmatic 0.73.",
+    "Moved 12.5 from Programmatic (score 0.73) to YouTube (score 1.71).",
+    "Moved 2.5 from Search (score 1.08) to YouTube (score 1.71).",
+    "Moved 7.5 from Search (score 1.08) to Television (score 1.50).",
+    "Unchanged (no transfer beats the minimum score gap): Meta."
   ],
   "risk_flags": {
     "high_uncertainty_channels": {
@@ -44,18 +44,21 @@
       "Evidence too weak for these moves."
     ],
     "unsupported_assumptions": [],
-    "source": "injected"
+    "source": "llm"
   },
-  "validation_status": "BLOCKED",
   "user_request": "Reallocate my budget to improve marketing effectiveness without increasing total expenditure.",
+  "validation_status": "BLOCKED",
   "approval_status": "NOT_APPLICABLE",
   "approval_note": "",
+  "approval": null,
+  "proposal_hash": null,
+  "input_hash": "30ce1c89bc3bbbf5f1126988b03acd3e6ae4f21c13b03b95ff7e7b195fcc5397",
   "block_reasons": [
     "Reviewer rejected the proposal: Evidence too weak for these moves."
   ],
   "agent_source": {
-    "analyst": "fallback_rules",
-    "reviewer": "injected"
+    "analyst": "optimizer",
+    "reviewer": "llm"
   },
   "limitations": [
     "Marginal ROAS is a local estimate; moves of up to 25% go beyond where it is reliable.",

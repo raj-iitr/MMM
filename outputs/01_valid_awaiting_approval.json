@@ -7,18 +7,18 @@
     "Programmatic": 50
   },
   "recommended_allocation": {
-    "Television": 100,
+    "Television": 107.5,
     "YouTube": 75.0,
-    "Meta": 57.5,
+    "Meta": 50.0,
     "Search": 30.0,
     "Programmatic": 37.5
   },
   "rationale": [
-    "Programmatic has marginal ROAS 0.9 (<1): cut by the maximum 25%.",
-    "Search has high average ROAS (5.1) but low marginal ROAS (1.2): it looks saturated, so cut by 25%.",
-    "YouTube (mROAS 2.6, moderate uncertainty) gets the largest increase, capped at +25%.",
-    "Meta has the highest mROAS (2.9) but a very wide interval (0.8-6.8): only a smaller increase.",
-    "Television unchanged (floor 80 respected, narrow interval)."
+    "Score = marginal ROAS x (1 - 0.5 x min(1, relative CI width)). YouTube 1.71, Television 1.50, Meta 1.45, Search 1.08, Programmatic 0.73.",
+    "Moved 12.5 from Programmatic (score 0.73) to YouTube (score 1.71).",
+    "Moved 2.5 from Search (score 1.08) to YouTube (score 1.71).",
+    "Moved 7.5 from Search (score 1.08) to Television (score 1.50).",
+    "Unchanged (no transfer beats the minimum score gap): Meta."
   ],
   "risk_flags": {
     "high_uncertainty_channels": {
@@ -35,31 +35,33 @@
       "YouTube"
     ],
     "reviewer_concerns": [
-      "Meta increase relies on a very wide credible interval (0.8-6.8); lower bound is below break-even.",
-      "Marginal ROAS has no uncertainty interval; the gain from large moves may be overstated."
+      "Increases YouTube by 15 although uncertainty is high (relative CI width 69% > 50%).",
+      "Marginal ROAS has no interval of its own; gains from large moves may be overstated."
     ]
   },
   "review": {
     "verdict": "approve_with_concerns",
     "concerns": [
-      "Meta increase relies on a very wide credible interval (0.8-6.8); lower bound is below break-even.",
-      "Marginal ROAS has no uncertainty interval; the gain from large moves may be overstated."
+      "Increases YouTube by 15 although uncertainty is high (relative CI width 69% > 50%).",
+      "Marginal ROAS has no interval of its own; gains from large moves may be overstated."
     ],
     "unsupported_assumptions": [
-      "Marginal ROAS stays constant across a 25% spend change.",
+      "Marginal ROAS stays constant over the move.",
       "No channel interactions or seasonality."
     ],
-    "source": "fallback_rules",
-    "fallback_reason": "LLM disabled"
+    "source": "deterministic"
   },
-  "validation_status": "VALIDATED",
   "user_request": "Reallocate my budget to improve marketing effectiveness without increasing total expenditure.",
+  "validation_status": "VALIDATED",
   "approval_status": "PENDING",
   "approval_note": "",
+  "approval": null,
+  "proposal_hash": "d8d3c3c825b78d2ba6d61fd293ce5b44120bbe67c427eda4c71b57944978d40d",
+  "input_hash": "30ce1c89bc3bbbf5f1126988b03acd3e6ae4f21c13b03b95ff7e7b195fcc5397",
   "block_reasons": [],
   "agent_source": {
-    "analyst": "fallback_rules",
-    "reviewer": "fallback_rules"
+    "analyst": "optimizer",
+    "reviewer": "deterministic"
   },
   "limitations": [
     "Marginal ROAS is a local estimate; moves of up to 25% go beyond where it is reliable.",

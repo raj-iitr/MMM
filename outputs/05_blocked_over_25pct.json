@@ -31,34 +31,38 @@
       "YouTube"
     ],
     "reviewer_concerns": [
-      "Meta increase relies on a very wide credible interval (0.8-6.8); lower bound is below break-even.",
-      "Marginal ROAS has no uncertainty interval; the gain from large moves may be overstated."
+      "Increases YouTube by 15 although uncertainty is high (relative CI width 69% > 50%).",
+      "Increases Meta by 7.5 although uncertainty is high (relative CI width 158% > 50%; CI lower bound 0.8 < break-even 1.0).",
+      "Marginal ROAS has no interval of its own; gains from large moves may be overstated."
     ]
   },
   "review": {
     "verdict": "approve_with_concerns",
     "concerns": [
-      "Meta increase relies on a very wide credible interval (0.8-6.8); lower bound is below break-even.",
-      "Marginal ROAS has no uncertainty interval; the gain from large moves may be overstated."
+      "Increases YouTube by 15 although uncertainty is high (relative CI width 69% > 50%).",
+      "Increases Meta by 7.5 although uncertainty is high (relative CI width 158% > 50%; CI lower bound 0.8 < break-even 1.0).",
+      "Marginal ROAS has no interval of its own; gains from large moves may be overstated."
     ],
     "unsupported_assumptions": [
-      "Marginal ROAS stays constant across a 25% spend change.",
+      "Marginal ROAS stays constant over the move.",
       "No channel interactions or seasonality."
     ],
-    "source": "fallback_rules",
-    "fallback_reason": "LLM disabled"
+    "source": "deterministic"
   },
-  "validation_status": "BLOCKED",
   "user_request": "Reallocate my budget to improve marketing effectiveness without increasing total expenditure.",
+  "validation_status": "BLOCKED",
   "approval_status": "NOT_APPLICABLE",
   "approval_note": "",
+  "approval": null,
+  "proposal_hash": null,
+  "input_hash": "30ce1c89bc3bbbf5f1126988b03acd3e6ae4f21c13b03b95ff7e7b195fcc5397",
   "block_reasons": [
     "Search changed 30.0% > 25%",
     "Programmatic changed 69.0% > 25%"
   ],
   "agent_source": {
-    "analyst": "injected",
-    "reviewer": "fallback_rules"
+    "analyst": "llm",
+    "reviewer": "deterministic"
   },
   "limitations": [
     "Marginal ROAS is a local estimate; moves of up to 25% go beyond where it is reliable.",

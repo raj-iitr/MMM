@@ -1,5 +1,7 @@
 # Agent MMM Decision System: Architecture and How It Works
 
+> **Update after technical review:** sections 3.3, 3.4, 3.5 and 7 describe the first version. The current behaviour is in the README section "After the technical review": strict validator, signed approvals bound to the proposal hash, reviewer failure blocks, data-driven optimizer fallback, and one policy source (`config.py` + `policy.py`).
+
 ## 1. What this system does
 
 A Bayesian marketing mix model (MMM) gave results for 5 channels. The CMO wants the budget moved around to be more effective, **without spending more than INR 300 lakh in total**.

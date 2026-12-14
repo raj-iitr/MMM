@@ -1,18 +1,20 @@
-"""CLI: python main.py [--no-llm] [--approve | --reject]"""
+"""CLI: python main.py [--no-llm] [--approve | --reject] [--approver alice]"""
 import argparse
 import json
 
+import approvals
 from config import DEFAULT_REQUEST
 from graph import run
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--no-llm", action="store_true", help="skip OpenRouter, use rule-based agents")
+ap.add_argument("--no-llm", action="store_true", help="skip OpenRouter: optimizer + deterministic reviewer")
 ap.add_argument("--request", default=DEFAULT_REQUEST, help="the CMO request text")
-ap.add_argument("--as-role", default="human", help="role of the approver (only 'human' may approve)")
+ap.add_argument("--approver", default="alice", help="user id of the approver (see USERS in config.py)")
 g = ap.add_mutually_exclusive_group()
-g.add_argument("--approve", action="store_true", help="simulate human approval")
-g.add_argument("--reject", action="store_true", help="simulate human rejection")
+g.add_argument("--approve", action="store_true", help="simulate this user approving")
+g.add_argument("--reject", action="store_true", help="simulate this user rejecting")
 a = ap.parse_args()
 
-decision = "approve" if a.approve else "reject" if a.reject else "pending"
-print(json.dumps(run(use_llm=not a.no_llm, decision=decision, approver_role=a.as_role, user_request=a.request), indent=2))
+action = "approve" if a.approve else "reject" if a.reject else None
+approver = (lambda h: approvals.make_request(a.approver, action, h)) if action else None
+print(json.dumps(run(use_llm=not a.no_llm, approver=approver, user_request=a.request), indent=2))

@@ -18,12 +18,12 @@ Python 3.12, LangChain (`langchain-openai`), LangGraph, python-dotenv, pytest, u
 uv sync                      # or: pip install -r requirements.txt
 copy .env.example .env       # then put your key in .env
 uv run python main.py                       # LLM agents, approval PENDING
-uv run python main.py --no-llm              # rule-based agents, no API needed
-uv run python main.py --approve             # simulated human approval (or --reject)
-uv run python main.py --approve --as-role agent   # unauthorized attempt, ignored + logged
-uv run python main.py --request "your text"
+uv run python main.py --no-llm              # optimizer + deterministic reviewer, no API needed
+uv run python main.py --approve             # alice (budget_approver) signs an approval
+uv run python main.py --approve --approver bob   # viewer: refused and logged
+uv run python main.py --reject --approver carol
 uv run python scenarios.py                  # regenerates outputs/ and logs/ (incl. blocked runs)
-uv run pytest                               # 16 tests
+uv run python -m pytest                     # 69 tests
 ```
 
 ## Environment variables
@@ -32,6 +32,7 @@ uv run pytest                               # 16 tests
 | `OPENROUTER_API_KEY` | for LLM mode | OpenRouter key |
 | `OPENROUTER_MODEL` | no | model slug, default `openrouter/free` |
 | `AUDIT_FILE` | no | audit log path, default `audit.log` |
+| `APPROVAL_SECRET` | for real use | HMAC key for approvals (dev default is insecure) |
 
 ## Files
 - `data/mmm_input.json` - original MMM input. `samples/requests.json` - sample user requests.
@@ -46,11 +47,19 @@ uv run pytest                               # 16 tests
 - Inputs are frozen and SHA256-hashed; hash checked before and after the run.
 - All rules live in `config.py`. No uplift number is claimed.
 
-## Known limitations / incomplete
-- Sample outputs were made with the rule-based fallback agents. The live LLM path has not been captured in the samples.
-- LLM replies are parsed from prompt-requested JSON, not enforced structured output (Pydantic schema not added yet).
-- Prompt text states the rules as fixed numbers; it is not built from `config.py`.
-- Fallback proposal is hardcoded, not computed from data.
-- Authorization is role strings only (no real identity). The audit log is a plain file, not tamper-proof.
-- Marginal ROAS is local and has no interval; no response curves, interactions, seasonality or time period were given.
+## After the technical review (remediation)
+- **Validator:** strict types, rejects NaN/inf/bool/strings, fails closed on any error.
+- **Approvals:** role from a server-side table, per-action permissions, proposer cannot approve, HMAC signature bound to the proposal hash, `verify_for_execution()` gate.
+- **Failures:** a failed reviewer BLOCKS (never auto-approves). A failed analyst falls back to the optimizer, which is still reviewed and validated.
+- **Optimizer (`optimizer.py`):** data-driven, uncertainty-adjusted marginal ROAS, respects all policy bounds.
+- **Policy:** `config.py` RULES is the single source; `policy.py` feeds the validator, optimizer and LLM prompts. New policies (`max_spend`, `frozen_channels`) need only a config change.
+- **Schemas:** Pydantic strict models for LLM replies (`schemas.py`).
+
+## Known limitations
+- Approval uses a shared-secret HMAC and a user table, a stand-in for real SSO and per-user keys.
+- LLM JSON is parsed from the reply and then validated with Pydantic; `with_structured_output` is not used because free models may not support it.
+- The audit log is a plain file, not tamper-proof.
+- Optimizer assumes linear returns (marginal ROAS constant), which the data cannot confirm.
+- Marginal ROAS has no interval; no response curves, interactions, seasonality or time period.
+- Sample outputs come from offline agents; the live LLM path was run by hand only.
 - Older langgraph/langchain (1.0.x) are pinned because the newest need a DLL blocked on the author's machine.

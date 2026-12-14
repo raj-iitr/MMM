@@ -1,4 +1,7 @@
-"""Analyst and Reviewer agents (LangChain + OpenRouter), with a rule-based fallback."""
+"""Analyst and Reviewer. Failure rules:
+- Analyst LLM fails -> data-driven optimizer proposal (still reviewed + validated).
+- Reviewer LLM fails -> verdict "error": the validator BLOCKS. A failed reviewer never approves.
+- --no-llm mode uses the optimizer and a deterministic reviewer (real checks, can reject)."""
 import json
 import os
 import re
@@ -6,8 +9,11 @@ import re
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
+import optimizer
 from config import BASE_URL, MODEL, RULES
 from data import CHANNELS, current_allocation
+from policy import policy_text
+from schemas import AnalystOut, ReviewOut
 from validator import high_uncertainty_channels
 
 
@@ -16,10 +22,13 @@ def _llm():
                       temperature=0, timeout=60, max_retries=1)
 
 
-def _ask_json(system: str, user: str) -> dict:
+def _ask(system: str, user: str, schema):
+    """LLM call -> JSON -> strict schema. Any problem raises, which callers treat as agent failure."""
     text = _llm().invoke([SystemMessage(content=system), HumanMessage(content=user)]).content
     match = re.search(r"\{.*\}", text, re.DOTALL)
-    return json.loads(match.group(0))
+    if not match:
+        raise ValueError("No JSON in model reply")
+    return schema.model_validate(json.loads(match.group(0))).model_dump()
 
 
 def _table():
@@ -27,67 +36,63 @@ def _table():
 
 
 def analyst(use_llm=True, user_request="") -> dict:
-    """Propose a new allocation. Returns dict; 'source' tells us LLM or fallback."""
-    flags = high_uncertainty_channels()
+    reason = "LLM disabled"
     if use_llm:
         try:
-            out = _ask_json(
+            out = _ask(
                 "You are an MMM analyst. Reply with JSON only: "
                 '{"allocation": {channel: spend}, "rationale": [str], "risk_flags": [channels with high uncertainty]}. '
-                "Rules: total must stay 300 INR lakh; Television >= 80; each channel changes by at most 25%. "
-                "Use marginal ROAS, not average ROAS. Flag channels with wide credible intervals. "
+                + policy_text(CHANNELS, RULES) +
+                " Use marginal ROAS, not average ROAS. Flag channels with wide credible intervals. "
                 "Do not claim any revenue uplift numbers.",
-                f"User request: {user_request}\nData (spend in INR lakh): {_table()}")
-            out["source"] = "llm"
-            return out
-        except Exception as e:  # network, key, parse errors
-            fallback_reason = f"LLM failed: {type(e).__name__}: {e}"
-    else:
-        fallback_reason = "LLM disabled"
-    # Fallback: shift money from low marginal ROAS channels to higher ones.
-    alloc = current_allocation()
-    alloc.update({"Programmatic": 37.5, "Search": 30.0, "YouTube": 75.0, "Meta": 57.5})
-    return {
-        "allocation": alloc,
-        "rationale": [
-            "Programmatic has marginal ROAS 0.9 (<1): cut by the maximum 25%.",
-            "Search has high average ROAS (5.1) but low marginal ROAS (1.2): it looks saturated, so cut by 25%.",
-            "YouTube (mROAS 2.6, moderate uncertainty) gets the largest increase, capped at +25%.",
-            "Meta has the highest mROAS (2.9) but a very wide interval (0.8-6.8): only a smaller increase.",
-            "Television unchanged (floor 80 respected, narrow interval).",
-        ],
-        "risk_flags": sorted(flags),
-        "source": "fallback_rules",
-        "fallback_reason": fallback_reason,
-    }
-
-
-def reviewer(proposal: dict, use_llm=True) -> dict:
-    """Challenge the proposal. Returns verdict + concerns."""
-    if use_llm:
-        try:
-            out = _ask_json(
-                "You are a skeptical decision reviewer for an MMM budget proposal. Reply with JSON only: "
-                '{"verdict": "approve"|"approve_with_concerns"|"reject", "concerns": [str], '
-                '"unsupported_assumptions": [str]}. Check the evidence against the data, uncertainty, '
-                "and any unsupported performance claims.",
-                f"Data: {_table()}\nProposal: {json.dumps(proposal)}")
+                f"User request: {user_request}\nData (spend in INR lakh): {_table()}", AnalystOut)
             out["source"] = "llm"
             return out
         except Exception as e:
             reason = f"LLM failed: {type(e).__name__}: {e}"
-    else:
-        reason = "LLM disabled"
-    return {
-        "verdict": "approve_with_concerns",
-        "concerns": [
-            "Meta increase relies on a very wide credible interval (0.8-6.8); lower bound is below break-even.",
-            "Marginal ROAS has no uncertainty interval; the gain from large moves may be overstated.",
-        ],
-        "unsupported_assumptions": [
-            "Marginal ROAS stays constant across a 25% spend change.",
-            "No channel interactions or seasonality.",
-        ],
-        "source": "fallback_rules",
-        "fallback_reason": reason,
-    }
+    try:
+        p = optimizer.propose()
+        p["fallback_reason"] = reason
+        return p
+    except Exception as e:  # even the optimizer failed (e.g. infeasible policies)
+        return {"error": f"{reason}; optimizer failed: {type(e).__name__}: {e}", "source": "failed"}
+
+
+def deterministic_review(proposal: dict) -> dict:
+    """Rule-based reviewer used offline. It really checks the proposal and can reject."""
+    cur = current_allocation()
+    delta = {k: proposal["allocation"][k] - cur[k] for k in cur}
+    m = {c.name: c.mroas for c in CHANNELS}
+    flagged = high_uncertainty_channels()
+    concerns, verdict = [], "approve_with_concerns"
+    for ch, why in flagged.items():
+        if delta[ch] > 0:
+            concerns.append(f"Increases {ch} by {delta[ch]:g} although uncertainty is high ({'; '.join(why)}).")
+    up = [k for k, v in delta.items() if v > 1e-9]
+    down = [k for k, v in delta.items() if v < -1e-9]
+    bad = [(d, u) for d in down for u in up if m[d] > m[u]]
+    if bad:
+        verdict = "reject"
+        concerns.append("Moves money from higher to lower marginal ROAS: " + ", ".join(f"{d}->{u}" for d, u in bad))
+    concerns.append("Marginal ROAS has no interval of its own; gains from large moves may be overstated.")
+    return {"verdict": verdict, "concerns": concerns,
+            "unsupported_assumptions": ["Marginal ROAS stays constant over the move.",
+                                        "No channel interactions or seasonality."],
+            "source": "deterministic"}
+
+
+def reviewer(proposal: dict, use_llm=True) -> dict:
+    if not use_llm:
+        return deterministic_review(proposal)
+    try:
+        out = _ask(
+            "You are a skeptical decision reviewer for an MMM budget proposal. Reply with JSON only: "
+            '{"verdict": "approve"|"approve_with_concerns"|"reject", "concerns": [str], '
+            '"unsupported_assumptions": [str]}. Rules the proposal must follow: ' + policy_text(CHANNELS, RULES) +
+            " Check the evidence against the data, uncertainty, and any unsupported performance claims.",
+            f"Data: {_table()}\nProposal: {json.dumps(proposal)}", ReviewOut)
+        out["source"] = "llm"
+        return out
+    except Exception as e:
+        return {"verdict": "error", "concerns": [], "unsupported_assumptions": [], "source": "failed",
+                "error": f"{type(e).__name__}: {e}"}

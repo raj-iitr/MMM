@@ -1,6 +1,11 @@
-"""Deterministic validation layer. Never trusts the LLM agents."""
-from config import RULES
+"""Deterministic validation layer. Never trusts the agents. Fails closed: any error = BLOCKED."""
+import math
+
+from config import PROPOSER_ID, RULES
 from data import CHANNELS, current_allocation, input_hash
+from policy import channel_bounds
+
+VERDICTS = {"approve", "approve_with_concerns", "reject"}
 
 
 def high_uncertainty_channels(channels=CHANNELS, rules=RULES):
@@ -18,58 +23,82 @@ def high_uncertainty_channels(channels=CHANNELS, rules=RULES):
     return flagged
 
 
+def _is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
 def validate(proposal, review, expected_hash, rules=RULES):
-    """Returns a list of block reasons. Empty list = valid."""
+    """Returns a list of block reasons. Empty list = valid. Never raises."""
+    try:
+        return _validate(proposal, review, expected_hash, rules)
+    except Exception as e:  # fail closed
+        return [f"Validator error, blocked for safety: {type(e).__name__}"]
+
+
+def _validate(proposal, review, expected_hash, rules):
+    if not isinstance(proposal, dict):
+        return ["Proposal is not an object"]
+    if proposal.get("error"):
+        return [f"Analyst failed: {proposal['error']}"]
     reasons = []
     current = current_allocation()
-    rec = (proposal or {}).get("allocation")
+    rec = proposal.get("allocation")
 
-    # Authorization: only an agent may propose; execution is never allowed here.
-    if (proposal or {}).get("proposer_role") != "agent":
+    if proposal.get("proposer_role") != "agent":
         reasons.append("Unauthorized proposer role")
-    if not isinstance(rec, dict):
-        return reasons + ["Proposal has no allocation"]
-
-    # Inputs untouched
     if input_hash() != expected_hash:
         reasons.append("Model inputs were modified")
 
-    # Channels
+    # ---- allocation shape: strict, before any arithmetic ----
+    if not isinstance(rec, dict):
+        return reasons + ["Proposal has no allocation"]
     if set(rec) != set(current):
-        reasons.append(f"Channel mismatch: {sorted(set(rec) ^ set(current))}")
-        return reasons
-    try:
-        rec = {k: float(v) for k, v in rec.items()}
-    except (TypeError, ValueError):
-        return reasons + ["Allocation contains non-numeric values"]
+        return reasons + [f"Channel mismatch: {sorted(map(str, set(rec) ^ set(current)))}"]
+    bad = [k for k, v in rec.items() if not _is_number(v)]
+    if bad:
+        return reasons + [f"Non-numeric, NaN, infinite or boolean spend for: {sorted(bad)}"]
     if any(v < 0 for v in rec.values()):
         reasons.append("Negative spend")
 
-    # Budget
+    # ---- business rules ----
     total = sum(rec.values())
     if abs(total - rules["total_budget"]) > rules["tolerance"]:
         reasons.append(f"Total {total} != budget {rules['total_budget']}")
-
-    # Floors
+    tol = rules["tolerance"]
     for ch, floor in rules["min_spend"].items():
-        if rec[ch] < floor - rules["tolerance"]:
+        if rec[ch] < floor - tol:
             reasons.append(f"{ch} spend {rec[ch]} below floor {floor}")
-
-    # Max change
+    for ch, top in rules["max_spend"].items():
+        if rec[ch] > top + tol:
+            reasons.append(f"{ch} spend {rec[ch]} above max {top}")
+    for ch in rules["frozen_channels"]:
+        if abs(rec[ch] - current[ch]) > tol:
+            reasons.append(f"{ch} is frozen but was changed")
     for ch, orig in current.items():
         change = abs(rec[ch] - orig) / orig
-        if change > rules["max_change_pct"] + rules["tolerance"]:
+        if change > rules["max_change_pct"] + tol:
             reasons.append(f"{ch} changed {change:.1%} > {rules['max_change_pct']:.0%}")
 
-    # Review must exist and not reject
-    if not review or review.get("verdict") not in ("approve", "approve_with_concerns", "reject"):
+    # ---- independent review must exist, come from an accepted source, and not reject ----
+    if not isinstance(review, dict):
         reasons.append("Proposal was not reviewed")
-    elif review["verdict"] == "reject":
-        reasons.append("Reviewer rejected the proposal: " + "; ".join(review.get("concerns", [])))
+    else:
+        verdict = review.get("verdict")
+        if verdict == "error" or review.get("source") == "failed":
+            reasons.append(f"Reviewer unavailable, no independent review: {review.get('error', 'unknown')}")
+        elif verdict not in VERDICTS:
+            reasons.append("Proposal was not reviewed (invalid verdict)")
+        elif review.get("source") not in rules["accepted_review_sources"]:
+            reasons.append(f"Review source '{review.get('source')}' is not accepted")
+        elif verdict == "reject":
+            reasons.append("Reviewer rejected the proposal: " + "; ".join(map(str, review.get("concerns", []))))
 
-    # High-uncertainty channels must be flagged by the proposal
-    missing = set(high_uncertainty_channels()) - set(proposal.get("risk_flags", []))
+    # ---- uncertainty flags ----
+    flags = proposal.get("risk_flags")
+    if not isinstance(flags, list):
+        reasons.append("risk_flags must be a list")
+        flags = []
+    missing = set(high_uncertainty_channels(CHANNELS, rules)) - set(flags)
     if missing:
         reasons.append(f"High-uncertainty channels not flagged: {sorted(missing)}")
-
     return reasons
